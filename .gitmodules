@@ -1,3 +1,6 @@
 [submodule "collab-vm-1.2-binary-protocol"]
 	path = collab-vm-1.2-binary-protocol
 	url = https://github.com/computernewb/collab-vm-1.2-binary-protocol
+[submodule "agentchat"]
+	path = agentchat
+	url = https://git.computernewb.com/computernewb/MSAgent-Chat.git

@@ -15,6 +15,8 @@ import { Format } from './format.js';
 import AuthManager from './AuthManager.js';
 import dayjs from 'dayjs';
 import * as dompurify from 'dompurify';
+import { agentInit } from '../../agentchat/msagent.js/src/index.js';
+import { AgentManager } from './agent.js';
 const _eval = window.eval;
 
 // Elements
@@ -338,6 +340,9 @@ const chatsound = new Audio(Config.ChatSound);
 // Active VM
 let VM: CollabVMClient | null = null;
 
+const agentmanager = new AgentManager(elements.vmview);
+let hasGottenMotd = false;
+
 async function multicollab(url: string) {
 	// Create the client
 	let client = new CollabVMClient(url);
@@ -398,7 +403,7 @@ async function openVM(vm: VM): Promise<void> {
 	VM = new CollabVMClient(vm.url);
 
 	// Register event listeners
-
+	agentmanager.registerEvents(VM);
 	VM!.on('chat', (username, message) => chatMessage(username, message));
 	VM!.on('adduser', (user) => addUser(user));
 	VM!.on('flag', () => flag());
@@ -447,6 +452,16 @@ async function openVM(vm: VM): Promise<void> {
 
 	// Connect to node
 	chatMessage('', `<b>${vm.id}</b><hr>`);
+	if (!agentmanager.speechSupported()) {
+		// stupid hack to show the error after the motd
+		setTimeout(() => {
+			let msg = 'Unfortunately, Speech Synthesis is not available in your browser, so agents will not have voices.';
+			if (navigator.userAgent.indexOf('Linux') !== -1) {
+				msg += '<br><br><strong>HINT:</strong> You appear to be on Linux. Please make sure speech-dispatcher is installed and enabled.';
+			}
+			chatMessage('', msg);
+		}, 500);
+	}
 	let username = Config.Auth.Enabled ? (auth!.account?.username ?? null) : localStorage.getItem('username');
 	let connected = await VM.connect(vm.id, username);
 	elements.adminInputVMID.value = vm.id;
@@ -468,6 +483,8 @@ async function openVM(vm: VM): Promise<void> {
 
 function closeVM() {
 	if (VM === null) return;
+	agentmanager.removeAll();
+	hasGottenMotd = false;
 	expectedClose = true;
 	// Close the VM
 	VM.close();
@@ -561,8 +578,14 @@ function chatMessage(username: string, message: string) {
 	let td = document.createElement('td');
 	if (!Config.RawMessages.Messages) message = dompurify.sanitize(message);
 	// System message
-	if (username === '') td.innerHTML = message;
-	else {
+	if (username === '') {
+		if (!hasGottenMotd) {
+			hasGottenMotd = true;
+			// lazy hack to prevent the chat history from being spoken
+			agentmanager.chatEnabled = true;
+		}
+		td.innerHTML = message;
+	} else {
 		let user = VM!.getUsers().find((u) => u.username === username);
 		let rank;
 		if (user !== undefined) rank = user.rank;
@@ -1515,6 +1538,7 @@ w.cvmEvents = {
 w.VMName = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
+	await agentInit();
 	// Initalize the i18n system
 	await TheI18n.Init();
 	TheI18n.on('languageChanged', lang => {
